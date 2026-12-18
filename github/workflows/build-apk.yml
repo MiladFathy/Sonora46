@@ -1,0 +1,58 @@
+name: Build Sonora v4.0.0 Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p project
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Extracting $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d project
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Generate Release Keystore
+        working-directory: project
+        run: |
+          keytool -genkeypair -v \
+            -keystore my-upload-key.jks \
+            -alias upload \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass sonora2026 -keypass sonora2026 \
+            -dname "CN=Milad Fathy, OU=Sonora, O=Sonora, L=Tehran, S=Tehran, C=IR"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Release APK
+        working-directory: project
+        env:
+          STORE_PASSWORD: sonora2026
+          KEY_PASSWORD: sonora2026
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonora36-release-apk
+          path: project/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
